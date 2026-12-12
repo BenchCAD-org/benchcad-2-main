@@ -168,7 +168,9 @@ if rcode != 0:
     write(0, 0, 1, status="no_submission", score=None, scorer_failed=kind or f"exit {rcode}",
           why=f"the answer could not be scored: {kind or f'the scorer exited {rcode}'}")
 try:
-    score = json.loads(tail(out_f).strip().splitlines()[-1])
+    # the whole stdout, as harness/run.py reads it: the record is one line, and on a large assembly it is
+    # longer than tail()'s window (#24)
+    score = json.loads(out_f.read_bytes().decode("utf-8", "replace").strip().splitlines()[-1])
 except (ValueError, IndexError):
     write(0, 1, 0, status="pending", why="the scorer printed no score")
 status, value, why = resolve({"case": pins["task"], "score": score})
