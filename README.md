@@ -69,9 +69,9 @@ Don't mix versions or run from `main` for a reported score; check out a tag
 (`git checkout v2.1`). Every record and `core_summary.json` carry `harness_version`;
 scores from different versions are not comparable.
 
-Two changes were made after `v2.1` was first cut, and the tag was moved onto them. The harness
+Three changes were made after `v2.1` was first cut, and the tag was moved onto them. The harness
 version is still 2.1, and the prompts, the limits, the metrics and the T6 scorer digest are
-unchanged by both.
+unchanged by all three.
 
 **Tooling only (2026-11-04): cost and token accounting.**
 `tools/prices.json` now holds the providers' long-context tiers (Claude Haiku 5.5 over 100,000 prompt
@@ -96,6 +96,14 @@ Records already written keep their scores: these rules apply to runs made from h
 `results/core_reference.json` keeps the published 2.0 lines as they were measured, under the harness
 that ran them -- one of them, `openai/gpt-6-astra` at `max`, has one Task-6 cell (0.5008) that the
 old fallback scored; under the rule above its T6 column would read 0.4222 and its line 0.5893.
+
+**Customized-harness verifier (2026-12-12): the score record is read whole.**
+`own_agent/template/tests/run/score.py` parsed the score from the last 64 KiB of the scorer's output.
+The scorer prints its record as one line, and on a large assembly that line is longer, so a case the
+scorer had scored was left pending (#24). It now reads the whole output, as `harness/run.py` does
+(#26). Only those pending cases change; every other case gets the same verifier files, byte for byte.
+A task built before this keeps the old file until it is built again. The standard harness
+(`tools/run_core.sh`) was not affected.
 
 ## Public set
 

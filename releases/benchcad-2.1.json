@@ -5,7 +5,7 @@
   "code": {
     "repo": "BenchCAD-org/benchcad-2-main",
     "tag": "v2.1",
-    "commit": "803d063b4777c1345eefc8ee5b1f8ab8d84ccbc9"
+    "commit": "e23766bdd033c802a5bb15eb972064d663ef726e"
   },
   "harness_version": "2.1",
   "datasets": {
