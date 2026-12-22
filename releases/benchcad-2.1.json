@@ -22,7 +22,7 @@
       "dataset_version": "1.0"
     }
   },
-  "scorer_digest": "c4799cc240612b038362efc5f649fc05e4bf1ce33babec46f1237092a9a7137d",
+  "scorer_digest": "15802160b4969073e66007ab04ebd26bfca1c9ccdd6fb6eef0bdf34df4bff337",
   "budgets": {
     "rounds": 60,
     "output_tokens": 500000,

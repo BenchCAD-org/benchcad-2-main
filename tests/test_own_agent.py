@@ -417,7 +417,7 @@ def test_usage_parsing_takes_each_calls_last_value():
 # -- collect.py -----------------------------------------------------------------------------------------------
 
 PINS = {"data_commit": "4b6fe17f63ef46090e372120d5863bcb91bef9de", "harness_commit": "a" * 40, "harness_version": "2.1",
-        "scorer_digest": "c4799cc240612b038362efc5f649fc05e4bf1ce33babec46f1237092a9a7137d",
+        "scorer_digest": "15802160b4969073e66007ab04ebd26bfca1c9ccdd6fb6eef0bdf34df4bff337",
         "scorer_tree_sha256": "b" * 64, "case_tree_sha256": "c" * 64}
 
 

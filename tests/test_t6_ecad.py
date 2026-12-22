@@ -528,7 +528,7 @@ def test_the_scorer_digest_covers_every_vendored_module():
     from envs.common.ecad_graph import spatial_reference as sr
     root = Path(sr.__file__).parent
     assert sorted(p.name for p in root.glob("*.py")) == sorted(sr.SCORER_FILES)
-    assert sr.scorer_digest() == "c4799cc240612b038362efc5f649fc05e4bf1ce33babec46f1237092a9a7137d"
+    assert sr.scorer_digest() == "15802160b4969073e66007ab04ebd26bfca1c9ccdd6fb6eef0bdf34df4bff337"
 
 
 def test_a_copy_on_one_parts_footprint_cannot_pair_with_a_neighbour_of_another_type(tmp_path):
@@ -608,3 +608,102 @@ def test_two_components_answered_at_one_place_are_both_wrong(tmp_path):
     omitted["terminals"] = [t for t in omitted["terminals"] if t["parent_component"] != "R1"]
     omitted["incidences"] = [i for i in omitted["incidences"] if i[0] not in set(r1["terminals"])]
     assert hedged < score(case, _write(tmp_path, omitted, "o.json"))["score"]
+
+
+def _folded_position_gt():
+    return {
+        "schema": "pcb2schematic/2.0-position",
+        "coordinate_reference": "view_top/full-image",
+        "components": [
+            {"id": "SW1", "type": "switch", "center": [0.2, 0.2],
+             "terminals": ["SW1.1", "SW1.4", "SW1.5"],
+             "meta": {"mechanical_pads_folded": ["SW1.2", "SW1.3", "SW1.6"]}},
+            {"id": "U1", "type": "ic", "center": [0.7, 0.7],
+             "terminals": ["U1.1", "U1.2", "U1.3", "U1.4", "U1.5", "U1.6", "U1.7", "U1.8"]},
+        ],
+        "terminals": [
+            {"id": "SW1.1", "parent_component": "SW1", "relative_position": [-0.4, -0.4]},
+            {"id": "SW1.4", "parent_component": "SW1", "relative_position": [0.0, 0.0]},
+            {"id": "SW1.5", "parent_component": "SW1", "relative_position": [0.4, 0.4]},
+            {"id": "U1.1", "parent_component": "U1", "relative_position": [-0.4, -0.4]},
+            {"id": "U1.2", "parent_component": "U1", "relative_position": [-0.2, -0.4]},
+            {"id": "U1.3", "parent_component": "U1", "relative_position": [0.0, -0.4]},
+            {"id": "U1.4", "parent_component": "U1", "relative_position": [0.2, -0.4]},
+            {"id": "U1.5", "parent_component": "U1", "relative_position": [0.4, -0.4]},
+            {"id": "U1.6", "parent_component": "U1", "relative_position": [-0.4, 0.4]},
+            {"id": "U1.7", "parent_component": "U1", "relative_position": [0.0, 0.4]},
+            {"id": "U1.8", "parent_component": "U1", "relative_position": [0.4, 0.4]},
+        ],
+        "nets": [
+            {"id": "n_gnd", "meta": {"name": "GND"}},
+            {"id": "n_vcc5v", "meta": {"name": "VCC+5V"}},
+            {"id": "n_5v", "meta": {"name": "+5V"}},
+        ],
+        "incidences": [
+            ["SW1.1", "n_gnd"], ["SW1.4", "n_vcc5v"], ["SW1.5", "n_5v"],
+            ["U1.1", "n_gnd"], ["U1.2", "n_gnd"], ["U1.7", "n_gnd"], ["U1.8", "n_gnd"],
+            ["U1.3", "n_vcc5v"], ["U1.4", "n_vcc5v"],
+            ["U1.5", "n_5v"], ["U1.6", "n_5v"],
+        ],
+    }
+
+
+def test_position_mode_folded_part_rail_short_is_fatal_regardless_of_terminal_order():
+    """Folding before spatial matching keeps sigma aligned with the folded
+    terminal list, so a rail short on a folded part is fatal in both pin orders."""
+    import copy
+    from envs.common.ecad_graph.position import score_t6
+    from envs.common.ecad_graph.schema import load_graph
+
+    gt_obj = _folded_position_gt()
+    gt = load_graph(gt_obj)
+    ref = score_t6(load_graph(gt_obj), gt)
+    assert ref["overall_v2"] == pytest.approx(1.0)
+    assert ref["fatal_power_short"] is False
+
+    rail_names = {n["id"]: n["meta"]["name"] for n in gt_obj["nets"]}
+    for keep_net, drop_net in (("n_gnd", "n_vcc5v"), ("n_5v", "n_vcc5v"), ("n_gnd", "n_5v")):
+        for reversed_order in (False, True):
+            pred_obj = copy.deepcopy(gt_obj)
+            pred_obj["incidences"] = [
+                [t, keep_net if n == drop_net else n] for t, n in pred_obj["incidences"]
+            ]
+            if reversed_order:
+                pred_obj["components"][0]["terminals"].reverse()
+            r = score_t6(load_graph(pred_obj), gt)
+            assert r["overall_v2"] == 0.0, (keep_net, drop_net, reversed_order, r)
+            assert r["fatal_power_short"] is True, (keep_net, drop_net, reversed_order, r)
+            assert r["fault_detail"]["shorted_gt_nets"] == sorted(
+                [rail_names[keep_net], rail_names[drop_net]]
+            )
+
+
+def test_position_mode_accepts_unfolded_mechanical_pads_at_no_cost():
+    """Listing every physical pad of a folded component in position mode must
+    fold cleanly before matching without lowering IoU or mispairing later pins."""
+    import copy
+    from envs.common.ecad_graph.position import score_t6
+    from envs.common.ecad_graph.schema import load_graph
+
+    gt_obj = _folded_position_gt()
+    gt = load_graph(gt_obj)
+
+    unfolded = copy.deepcopy(gt_obj)
+    unfolded["components"][0]["terminals"] = ["SW1.1", "SW1.2", "SW1.3", "SW1.4", "SW1.5", "SW1.6"]
+    unfolded["terminals"] += [
+        {"id": "SW1.2", "parent_component": "SW1", "relative_position": [-0.35, -0.35]},
+        {"id": "SW1.3", "parent_component": "SW1", "relative_position": [-0.3, -0.3]},
+        {"id": "SW1.6", "parent_component": "SW1", "relative_position": [0.35, 0.35]},
+    ]
+    unfolded["incidences"] += [["SW1.2", "n_gnd"], ["SW1.3", "n_gnd"], ["SW1.6", "n_5v"]]
+    ok = score_t6(load_graph(unfolded), gt)
+    assert ok["overall_v2"] == pytest.approx(1.0)
+    assert ok["fixed_correspondence_graph_iou"] == pytest.approx(1.0)
+    assert ok["short_open_evidence"]["coverage"] == pytest.approx(1.0)
+    assert ok["fatal_power_short"] is False
+
+    # Merging VCC+5V into GND on an unfolded answer must still be caught as fatal.
+    shorted = copy.deepcopy(unfolded)
+    shorted["incidences"] = [[t, "n_gnd" if n == "n_vcc5v" else n] for t, n in shorted["incidences"]]
+    bad = score_t6(load_graph(shorted), gt)
+    assert bad["overall_v2"] == 0.0 and bad["fatal_power_short"] is True
