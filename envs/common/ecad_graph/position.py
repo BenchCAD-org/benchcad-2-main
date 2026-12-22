@@ -11,7 +11,8 @@ from dataclasses import dataclass
 
 from .matcher import MatchResult, max_weight_matching, type_compatible
 from .metric_v2 import K_SHORT, K_OPEN, score_v2, value_similarity
-from .schema import COORDINATE_REFERENCE, SchemaError, dump_graph, validate
+from .schema import (COORDINATE_REFERENCE, SchemaError,
+                     canonicalise_mechanical_pads, dump_graph, validate)
 
 
 class EvaluatorError(RuntimeError):
@@ -102,6 +103,10 @@ def match_position(pred, gt, config=PositionConfig()):
                 raise EvaluatorError(f"invalid spatial GT: {exc}") from exc
             raise SchemaError(f"invalid spatial prediction: {exc}") from exc
 
+    # Fold mechanical pads before building sigma: score_v2 folds pred before
+    # partition_faults reads sigma by terminal-list index, so folding later
+    # shifts every terminal after a dropped pad onto the wrong GT terminal.
+    pred = canonicalise_mechanical_pads(pred, gt)
     centers = lambda k, p: (pred if p else gt).components[k].center
 
     # Every GT part is this prediction's rival for being nearest, whatever its
